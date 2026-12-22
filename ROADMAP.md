@@ -78,7 +78,7 @@ State = {
 
 Each step is its own PR.
 
-- [ ] 1. Project setup (backend): Maven with the Temporal SDK, a worker, and an empty `SendMoneyWorkflow` that can be started from the Temporal CLI. One passing test, a Makefile, and tests running on GitHub.
+- [x] 1. Project setup (backend): Maven with the Temporal SDK, a worker, and an empty `SendMoneyWorkflow` that can be started from the Temporal CLI. One passing test, a Makefile, and tests running on GitHub.
 - [ ] 2. The fake bank (backend): two accounts with $100 each, withdraw and deposit, and a switch for Sam's bank: open, down or closed. Asking twice with the same ID moves the money once. It can be tried with `curl`.
 - [ ] 3. The transfer (backend): the workflow takes the money, waits 5 seconds, gives it to Sam and notifies you both, using activities that call the bank. It retries while Sam's bank is down. Killing the worker by hand and starting it again finishes the transfer.
 - [ ] 4. "Is this you?" and refunds (backend): the workflow waits for a confirm or cancel signal for up to 2 minutes, and puts the money back if Sam's account is closed. Tests cover each ending, with the 2 minutes skipped.

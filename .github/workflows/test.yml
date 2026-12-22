@@ -1,0 +1,28 @@
+# Runs the tests on every pull request and on every push to main.
+# The workflow tests use Temporal's in-memory test server. The HTTP server tests start their own
+# throwaway dev server with the Temporal CLI, so the CLI is installed first.
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+      - name: Install the Temporal CLI
+        run: |
+          curl -sSf https://temporal.download/cli.sh | sh
+          echo "$HOME/.temporalio/bin" >> "$GITHUB_PATH"
+      - run: mvn -B test
