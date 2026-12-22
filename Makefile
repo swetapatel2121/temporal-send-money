@@ -1,6 +1,6 @@
 # Shortcuts for common tasks. Run `make` or `make help` to list them.
 .DEFAULT_GOAL := help
-.PHONY: help build test clean temporal send-money-worker server start-send-money-workflow describe
+.PHONY: help build test clean temporal send-money-worker start-send-money-workflow describe
 
 SEND_MONEY_TASK_QUEUE := send-money
 
@@ -22,9 +22,9 @@ temporal: ## Start the Temporal dev server, saved to temporal.db (Web UI at http
 send-money-worker: ## Start the worker (needs the dev server running)
 	mvn -q compile exec:java@worker
 
-start-send-money-workflow:
+start-send-money-workflow: ## Start a transfer (needs the dev server and the worker)
 	temporal workflow start --task-queue $(SEND_MONEY_TASK_QUEUE) --type SendMoneyWorkflow \
-		--workflow-id send-money
+		--workflow-id send-money --input '{}'
 
 describe: ## Show the pollers on the task queue (is the worker up?)
 	temporal task-queue describe --task-queue $(SEND_MONEY_TASK_QUEUE)
