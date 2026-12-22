@@ -2,7 +2,7 @@
 
 Temporal Send Money is a small demo that shows what [Temporal](https://temporal.io) does. You send Sam $50, and halfway through, the app crashes. The money has left your account, but Sam doesn't have it. Start the app again, and the transfer picks up where it stopped: Sam gets the money.
 
-**No real money is involved.** The bank is a small fake one that's part of this project, and both people start with $100 that doesn't exist. The crash is real: it kills the program doing the transfer.
+**No real money is involved.** The bank is a small fake one that's part of this project, and both people, Sweta and Sam, start with $500 that doesn't exist. The crash is real: it kills the program doing the transfer.
 
 ## Requirements
 
@@ -50,14 +50,15 @@ POST /api/transfer/confirm                   → 202            "Yes, it's me"
 POST /api/transfer/cancel                    → 202            "No, cancel it"
 POST /api/worker/crash                       → 202            kill the worker
 POST /api/worker/start                       → 202            start it again
-PUT  /api/sams-bank          { status }      → 200 State      "open", "down" or "closed"
-POST /api/reset                              → 200 State      stop any transfer, back to $100 each
+PUT  /api/accounts/{name}/status { status }  → 200 State      "open", "down" or "closed"
+POST /api/reset                              → 200 State      stop any transfer, back to $500 each
 
 State = {
-  you: { balance: 50, notifications: [] },
-  sam: { balance: 100, notifications: [] },
+  accounts: [
+    { name: "Sweta", balance: 450, status: "open", notifications: [] },
+    { name: "Sam", balance: 500, status: "open", notifications: [] }
+  ],
   worker: "crashed",
-  samsBank: "open",
   transfer: {
     amount: 50,
     status: "on-its-way",
@@ -68,18 +69,37 @@ State = {
 }
 ```
 
+- `accounts` comes straight from the bank. An account's `status` is `open`, `down` (its bank isn't answering) or `closed`.
 - `worker` is `running` or `crashed`.
 - `transfer` is `null` until the first transfer. While one is running, its `status` is `confirming`, `withdrawing`, `on-its-way`, `depositing`, `refunding` or `notifying`. It ends as `arrived`, `refunded`, `cancelled`, `expired` or `not-enough-money`.
 - `attempt` and `lastError` describe the bank call being retried, so the page can say "Sam's bank is down. Try 4…".
 - The page fetches `/api/state` every half second.
 - Errors come back as `{ error }`: `400` for an amount that isn't a whole number above zero, and `409` for starting a second transfer, or confirming one that isn't waiting.
 
+### The bank's API
+
+The worker calls this to move money, and the HTTP server to read the balances. The page never calls it directly.
+
+```
+GET  /accounts                                       → 200 [Account]
+POST /accounts/{name}/withdraw       { id, amount }  → 200 the account
+POST /accounts/{name}/deposit        { id, amount }  → 200 the account   a refund is a deposit too
+POST /accounts/{name}/notifications  { id, message } → 200 the account
+PUT  /accounts/{name}/status         { status }      → 200 the account   "open", "down" or "closed"
+POST /reset                                          → 200 [Account]
+```
+
+- `{name}` is `Sweta` or `Sam`.
+- The same `id` counts once. Asking again gets the same answer without moving the money again.
+- `503` means that account's bank is down, so try again. Everything else can never work: `409` for not enough money or a closed account, `404` for an unknown account, and `400` for a bad request.
+- If the money already reached Sam, asking again still answers `200` after the account closes. Otherwise the transfer would refund money that Sam already has.
+
 ## Build plan
 
 Each step is its own PR.
 
 - [x] 1. Project setup (backend): Maven with the Temporal SDK, a worker, and an empty `SendMoneyWorkflow` that can be started from the Temporal CLI. One passing test, a Makefile, and tests running on GitHub.
-- [ ] 2. The fake bank (backend): two accounts with $100 each, withdraw and deposit, and a switch for Sam's bank: open, down or closed. Asking twice with the same ID moves the money once. It can be tried with `curl`.
+- [x] 2. The fake bank (backend): two accounts with $500 each, withdraw and deposit, and a status for each account: open, down or closed. Asking twice with the same ID moves the money once. It can be tried with `curl`.
 - [ ] 3. The transfer (backend): the workflow takes the money, waits 5 seconds, gives it to Sam and notifies you both, using activities that call the bank. It retries while Sam's bank is down. Killing the worker by hand and starting it again finishes the transfer.
 - [ ] 4. "Is this you?" and refunds (backend): the workflow waits for a confirm or cancel signal for up to 2 minutes, and puts the money back if Sam's account is closed. Tests cover each ending, with the 2 minutes skipped.
 - [ ] 5. HTTP API and the crash button (backend): the routes above. The server starts the worker as a separate program, so crashing it can really kill it. The whole demo can be run with `curl`.

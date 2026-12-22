@@ -72,6 +72,12 @@
                             <mainClass>sendmoney.SendMoneyWorker</mainClass>
                         </configuration>
                     </execution>
+                    <execution>
+                        <id>bank</id>
+                        <configuration>
+                            <mainClass>sendmoney.bank.FakeBank</mainClass>
+                        </configuration>
+                    </execution>
                 </executions>
             </plugin>
         </plugins>
