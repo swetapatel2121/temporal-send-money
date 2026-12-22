@@ -14,6 +14,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.net.http.HttpResponse.BodyHandlers;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.IntFunction;
 import java.util.stream.IntStream;
@@ -41,20 +42,23 @@ class FakeBankTest {
 
     @Test
     void bothAccountsStartWith500() throws Exception {
-        assertBalances(500, 500);
+        assertEquals(500, account("Sweta").get("balance").asInt());
+        assertEquals(500, account("Sam").get("balance").asInt());
         assertEquals("open", account("Sweta").get("status").asText());
         assertEquals("open", account("Sam").get("status").asText());
     }
 
     @Test
     void withdrawAndDepositMoveTheMoney() throws Exception {
-        HttpResponse<String> withdrawn = move("Sweta", "withdraw", "t1-withdraw", 50);
+        HttpResponse<String> withdrawn = send("POST", "/accounts/Sweta/withdraw", Map.of("id", "t1-withdraw", "amount", 50));
         assertEquals(200, withdrawn.statusCode());
         assertEquals(450, JSON.readTree(withdrawn.body()).get("balance").asInt());
-        assertBalances(450, 500);
+        assertEquals(450, account("Sweta").get("balance").asInt());
+        assertEquals(500, account("Sam").get("balance").asInt());
 
-        assertEquals(200, move("Sam", "deposit", "t1-deposit", 50).statusCode());
-        assertBalances(450, 550);
+        assertEquals(200, send("POST", "/accounts/Sam/deposit", Map.of("id", "t1-deposit", "amount", 50)).statusCode());
+        assertEquals(450, account("Sweta").get("balance").asInt());
+        assertEquals(550, account("Sam").get("balance").asInt());
     }
 
     // ---- the same ID counts once ----
@@ -62,110 +66,121 @@ class FakeBankTest {
     @Test
     void askingAgainWithTheSameIdMovesTheMoneyOnce() throws Exception {
         for (int i = 0; i < 3; i++) {
-            assertEquals(200, move("Sweta", "withdraw", "t1-withdraw", 50).statusCode());
-            assertEquals(200, move("Sam", "deposit", "t1-deposit", 50).statusCode());
+            assertEquals(200, send("POST", "/accounts/Sweta/withdraw", Map.of("id", "t1-withdraw", "amount", 50)).statusCode());
+            assertEquals(200, send("POST", "/accounts/Sam/deposit", Map.of("id", "t1-deposit", "amount", 50)).statusCode());
         }
 
-        assertBalances(450, 550);
+        assertEquals(450, account("Sweta").get("balance").asInt());
+        assertEquals(550, account("Sam").get("balance").asInt());
     }
 
     @Test
     void theSameIdAtTheSameMomentMovesTheMoneyOnce() throws Exception {
-        atTheSameTime(50, i -> moveRequest("Sweta", "withdraw", "t1-withdraw", 1));
+        atTheSameTime(50, i -> request("POST", "/accounts/Sweta/withdraw", Map.of("id", "t1-withdraw", "amount", 1)));
 
-        assertBalances(499, 500);
+        assertEquals(499, account("Sweta").get("balance").asInt());
+        assertEquals(500, account("Sam").get("balance").asInt());
     }
 
     @Test
     void differentTransfersAtTheSameMomentAllCount() throws Exception {
-        atTheSameTime(200, i -> moveRequest("Sweta", "withdraw", "t" + i + "-withdraw", 1));
+        atTheSameTime(200, i -> request("POST", "/accounts/Sweta/withdraw", Map.of("id", "t" + i + "-withdraw", "amount", 1)));
 
-        assertBalances(300, 500);
+        assertEquals(300, account("Sweta").get("balance").asInt());
+        assertEquals(500, account("Sam").get("balance").asInt());
     }
 
     // ---- when it can't work ----
 
     @Test
     void refusesToTakeMoreThanThereIs() throws Exception {
-        assertRefused(409, move("Sweta", "withdraw", "t1-withdraw", 501));
-        assertBalances(500, 500);
+        assertRefused(409, send("POST", "/accounts/Sweta/withdraw", Map.of("id", "t1-withdraw", "amount", 501)));
+        assertEquals(500, account("Sweta").get("balance").asInt());
+        assertEquals(500, account("Sam").get("balance").asInt());
 
         // It didn't work, so the same ID can be used again once there's enough.
-        move("Sweta", "deposit", "top-up", 1);
-        assertEquals(200, move("Sweta", "withdraw", "t1-withdraw", 501).statusCode());
-        assertBalances(0, 500);
+        send("POST", "/accounts/Sweta/deposit", Map.of("id", "top-up", "amount", 1));
+        assertEquals(200, send("POST", "/accounts/Sweta/withdraw", Map.of("id", "t1-withdraw", "amount", 501)).statusCode());
+        assertEquals(0, account("Sweta").get("balance").asInt());
+        assertEquals(500, account("Sam").get("balance").asInt());
     }
 
     @Test
     void whileOneBankIsDownTheOtherStillWorks() throws Exception {
-        assertEquals(200, setStatus("Sam", "down").statusCode());
+        assertEquals(200, send("PUT", "/accounts/Sam/status", Map.of("status", "down")).statusCode());
 
-        assertRefused(503, move("Sam", "deposit", "t1-deposit", 50));
-        assertEquals(200, move("Sweta", "withdraw", "t1-withdraw", 50).statusCode());
-        assertBalances(450, 500);
+        assertRefused(503, send("POST", "/accounts/Sam/deposit", Map.of("id", "t1-deposit", "amount", 50)));
+        assertEquals(200, send("POST", "/accounts/Sweta/withdraw", Map.of("id", "t1-withdraw", "amount", 50)).statusCode());
+        assertEquals(450, account("Sweta").get("balance").asInt());
+        assertEquals(500, account("Sam").get("balance").asInt());
 
-        setStatus("Sam", "open");
-        assertEquals(200, move("Sam", "deposit", "t1-deposit", 50).statusCode());
-        assertBalances(450, 550);
+        send("PUT", "/accounts/Sam/status", Map.of("status", "open"));
+        assertEquals(200, send("POST", "/accounts/Sam/deposit", Map.of("id", "t1-deposit", "amount", 50)).statusCode());
+        assertEquals(450, account("Sweta").get("balance").asInt());
+        assertEquals(550, account("Sam").get("balance").asInt());
     }
 
     @Test
     void aClosedAccountRefusesNewMoney() throws Exception {
-        setStatus("Sam", "closed");
+        send("PUT", "/accounts/Sam/status", Map.of("status", "closed"));
 
-        assertRefused(409, move("Sam", "deposit", "t1-deposit", 50));
+        assertRefused(409, send("POST", "/accounts/Sam/deposit", Map.of("id", "t1-deposit", "amount", 50)));
 
-        assertBalances(500, 500);
+        assertEquals(500, account("Sweta").get("balance").asInt());
+        assertEquals(500, account("Sam").get("balance").asInt());
     }
 
     @Test
     void everyAccountFollowsTheSameRules() throws Exception {
         for (String name : List.of("Sweta", "Sam")) {
             for (String action : List.of("withdraw", "deposit")) {
-                setStatus(name, "down");
-                assertRefused(503, move(name, action, name + action, 50));
-                setStatus(name, "closed");
-                assertRefused(409, move(name, action, name + action, 50));
+                send("PUT", "/accounts/" + name + "/status", Map.of("status", "down"));
+                assertRefused(503, send("POST", "/accounts/" + name + "/" + action, Map.of("id", name + action, "amount", 50)));
+                send("PUT", "/accounts/" + name + "/status", Map.of("status", "closed"));
+                assertRefused(409, send("POST", "/accounts/" + name + "/" + action, Map.of("id", name + action, "amount", 50)));
             }
         }
 
-        assertBalances(500, 500);
+        assertEquals(500, account("Sweta").get("balance").asInt());
+        assertEquals(500, account("Sam").get("balance").asInt());
     }
 
     @Test
     void moneyThatArrivedStaysArrivedAfterTheAccountCloses() throws Exception {
-        move("Sam", "deposit", "t1-deposit", 50);
-        setStatus("Sam", "closed");
+        send("POST", "/accounts/Sam/deposit", Map.of("id", "t1-deposit", "amount", 50));
+        send("PUT", "/accounts/Sam/status", Map.of("status", "closed"));
 
         // If this were refused, the transfer would refund money that Sam already has.
-        assertEquals(200, move("Sam", "deposit", "t1-deposit", 50).statusCode());
+        assertEquals(200, send("POST", "/accounts/Sam/deposit", Map.of("id", "t1-deposit", "amount", 50)).statusCode());
 
-        assertBalances(500, 550);
+        assertEquals(500, account("Sweta").get("balance").asInt());
+        assertEquals(550, account("Sam").get("balance").asInt());
     }
 
     @Test
     void refusesRequestsThatMakeNoSense() throws Exception {
-        assertRefused(404, move("Bob", "withdraw", "t1", 50));
-        assertRefused(400, move("Sweta", "withdraw", "t1", 0));
-        assertRefused(400, move("Sam", "deposit", "t1", -50));
-        assertRefused(400, setStatus("Sam", "on holiday"));
-        assertRefused(404, setStatus("Bob", "down"));
+        assertRefused(404, send("POST", "/accounts/Bob/withdraw", Map.of("id", "t1", "amount", 50)));
+        assertRefused(400, send("POST", "/accounts/Sweta/withdraw", Map.of("id", "t1", "amount", 0)));
+        assertRefused(400, send("POST", "/accounts/Sam/deposit", Map.of("id", "t1", "amount", -50)));
+        assertRefused(400, send("PUT", "/accounts/Sam/status", Map.of("status", "on holiday")));
+        assertRefused(404, send("PUT", "/accounts/Bob/status", Map.of("status", "down")));
         for (String body : List.of("not json", "", "{\"amount\":50}", "{\"id\":\" \",\"amount\":50}", "{\"id\":\"t1\"}")) {
             assertRefused(400, send("POST", "/accounts/Sweta/withdraw", body));
         }
-        assertRefused(400, send("POST", "/accounts/Sam/notifications", "{\"id\":\"n1\"}"));
+        assertRefused(400, send("POST", "/accounts/Sam/notifications", Map.of("id", "n1")));
 
-        assertBalances(500, 500);
+        assertEquals(500, account("Sweta").get("balance").asInt());
+        assertEquals(500, account("Sam").get("balance").asInt());
     }
 
     // ---- notifications and reset ----
 
     @Test
     void aNotificationArrivesOnceEvenIfTheAccountIsClosed() throws Exception {
-        setStatus("Sam", "closed");
+        send("PUT", "/accounts/Sam/status", Map.of("status", "closed"));
         for (int i = 0; i < 2; i++) {
-            String body = "{\"id\":\"t1-notify-sam\",\"message\":\"Sweta sent you 50\"}";
-            assertEquals(200, send("POST", "/accounts/Sam/notifications", body).statusCode());
+            assertEquals(200, send("POST", "/accounts/Sam/notifications",
+                    Map.of("id", "t1-notify-sam", "message", "Sweta sent you 50")).statusCode());
         }
 
         assertEquals("[\"Sweta sent you 50\"]", account("Sam").get("notifications").toString());
@@ -174,42 +189,35 @@ class FakeBankTest {
 
     @Test
     void resetStartsOver() throws Exception {
-        move("Sweta", "withdraw", "t1-withdraw", 50);
-        send("POST", "/accounts/Sam/notifications", "{\"id\":\"n1\",\"message\":\"hello\"}");
-        setStatus("Sam", "down");
+        send("POST", "/accounts/Sweta/withdraw", Map.of("id", "t1-withdraw", "amount", 50));
+        send("POST", "/accounts/Sam/notifications", Map.of("id", "n1", "message", "hello"));
+        send("PUT", "/accounts/Sam/status", Map.of("status", "down"));
 
         assertEquals(200, send("POST", "/reset", "").statusCode());
 
-        assertBalances(500, 500);
+        assertEquals(500, account("Sweta").get("balance").asInt());
+        assertEquals(500, account("Sam").get("balance").asInt());
         assertEquals("open", account("Sweta").get("status").asText());
         assertEquals("open", account("Sam").get("status").asText());
         assertEquals("[]", account("Sam").get("notifications").toString());
         // The IDs are forgotten as well.
-        move("Sweta", "withdraw", "t1-withdraw", 50);
-        assertBalances(450, 500);
+        send("POST", "/accounts/Sweta/withdraw", Map.of("id", "t1-withdraw", "amount", 50));
+        assertEquals(450, account("Sweta").get("balance").asInt());
+        assertEquals(500, account("Sam").get("balance").asInt());
     }
 
     // ---- helpers ----
 
-    private HttpResponse<String> move(String name, String action, String id, int amount) throws Exception {
-        return HTTP.send(moveRequest(name, action, id, amount), BodyHandlers.ofString());
-    }
-
-    private HttpRequest moveRequest(String name, String action, String id, int amount) {
-        return request("POST", "/accounts/" + name + "/" + action, "{\"id\":\"" + id + "\",\"amount\":" + amount + "}");
-    }
-
-    private HttpResponse<String> setStatus(String name, String status) throws Exception {
-        return send("PUT", "/accounts/" + name + "/status", "{\"status\":\"" + status + "\"}");
-    }
-
-    private HttpResponse<String> send(String method, String path, String body) throws Exception {
+    // Sends a request. The body is turned into JSON, unless it's already text.
+    private HttpResponse<String> send(String method, String path, Object body) throws Exception {
         return HTTP.send(request(method, path, body), BodyHandlers.ofString());
     }
 
-    private HttpRequest request(String method, String path, String body) {
+    private HttpRequest request(String method, String path, Object body) {
+        String text = body instanceof String ? (String) body : JSON.valueToTree(body).toString();
         return HttpRequest.newBuilder(URI.create("http://localhost:" + app.port() + path))
-                .method(method, HttpRequest.BodyPublishers.ofString(body)).build();
+                .method(method, HttpRequest.BodyPublishers.ofString(text))
+                .build();
     }
 
     // Sends all the requests without waiting for answers in between, then checks that each one worked.
@@ -219,20 +227,12 @@ class FakeBankTest {
         answers.forEach(answer -> assertEquals(200, answer.join().statusCode()));
     }
 
-    private JsonNode accounts() throws Exception {
-        return JSON.readTree(send("GET", "/accounts", "").body());
-    }
-
     private JsonNode account(String name) throws Exception {
-        for (JsonNode account : accounts()) {
+        HttpResponse<String> accounts = send("GET", "/accounts", "");
+        for (JsonNode account : JSON.readTree(accounts.body())) {
             if (account.get("name").asText().equals(name)) return account;
         }
         throw new AssertionError("No account called " + name);
-    }
-
-    private void assertBalances(int sweta, int sam) throws Exception {
-        assertEquals("Sweta " + sweta + ", Sam " + sam,
-                "Sweta " + account("Sweta").get("balance") + ", Sam " + account("Sam").get("balance"));
     }
 
     private static void assertRefused(int status, HttpResponse<String> response) throws Exception {
