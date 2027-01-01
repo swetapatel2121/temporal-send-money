@@ -45,7 +45,7 @@ There are three programs, so that crashing one doesn't take the others down:
 
 ```
 GET  /api/state                              → 200 State      everything the page shows
-POST /api/transfer           { amount }      → 201 State      send money to Sam
+POST /api/transfer  { from, to, amount }     → 201 State      send money
 POST /api/transfer/confirm                   → 202            "Yes, it's me"
 POST /api/transfer/cancel                    → 202            "No, cancel it"
 POST /api/worker/crash                       → 202            kill the worker
@@ -60,9 +60,11 @@ State = {
   ],
   worker: "crashed",
   transfer: {
+    from: "Sweta",
+    to: "Sam",
     amount: 50,
     status: "on-its-way",
-    confirmBy: 1798000000000,
+    confirmBy: null,
     attempt: 0,
     lastError: null
   }
@@ -71,10 +73,12 @@ State = {
 
 - `accounts` comes straight from the bank. An account's `status` is `open`, `down` (its bank isn't answering) or `closed`.
 - `worker` is `running` or `crashed`.
-- `transfer` is `null` until the first transfer. While one is running, its `status` is `confirming`, `withdrawing`, `on-its-way`, `depositing`, `refunding` or `notifying`. It ends as `arrived`, `refunded`, `cancelled`, `expired` or `not-enough-money`.
+- `transfer` is `null` until the first transfer, and after a reset. While one is running, its `status` is `confirming`, `withdrawing`, `on-its-way`, `depositing`, `refunding` or `notifying`. It ends as `arrived`, `refunded`, `cancelled`, `expired` or `not-enough-money`, or as `failed` if something stopped it.
+- `cancelling` and `expiring` mean that the answer was no, or that the time ran out, but the worker hasn't ended the transfer yet. They only last while the worker is dead.
+- `confirmBy` is when the time to confirm runs out. It's only there while the transfer is waiting for an answer, and the clock starts once the worker has asked.
 - `attempt` and `lastError` describe the bank call being retried, so the page can say "Sam's bank is down. Try 4…".
 - The page fetches `/api/state` every half second.
-- Errors come back as `{ error }`: `400` for an amount that isn't a whole number above zero, and `409` for starting a second transfer, or confirming one that isn't waiting.
+- Errors come back as `{ error }`: `400` for an amount that isn't a whole number above zero or a name the bank doesn't know, `409` for starting a second transfer or answering one that isn't waiting, and `503` if the bank or Temporal isn't running.
 
 ### The bank's API
 
@@ -102,7 +106,7 @@ Each step is its own PR.
 - [x] 2. The fake bank (backend): two accounts with $500 each, withdraw and deposit, and a status for each account: open, down or closed. Asking twice with the same ID moves the money once. It can be tried with `curl`.
 - [x] 3. The transfer (backend): the workflow takes the money, waits 5 seconds, gives it to Sam and notifies you both, using activities that call the bank. It retries while Sam's bank is down. Killing the worker by hand and starting it again finishes the transfer.
 - [x] 4. "Is this you?" and refunds (backend): the workflow waits for a confirm or cancel signal for up to 2 minutes, and puts the money back if Sam's account is closed. Tests cover each ending, with the 2 minutes skipped.
-- [ ] 5. HTTP API and the crash button (backend): the routes above. The server starts the worker as a separate program, so crashing it can really kill it. The whole demo can be run with `curl`.
+- [x] 5. HTTP API and the crash button (backend): the routes above. The server starts the worker as a separate program, so crashing it can really kill it. The whole demo can be run with `curl`.
 - [ ] 6. The page (frontend): two phones side by side with their balances, the transfer's steps lighting up, and buttons to crash the worker, start it again, and take Sam's bank down. While money is in between, it shows how much is missing.
 
 Step 6 only needs the API above, so it can be built against a fake one while the backend steps are in progress.

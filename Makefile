@@ -1,6 +1,6 @@
 # Shortcuts for common tasks. Run `make` or `make help` to list them.
 .DEFAULT_GOAL := help
-.PHONY: help build test clean temporal fake-bank send-money-worker start-send-money-workflow \
+.PHONY: help build test clean temporal fake-bank server send-money-worker start-send-money-workflow \
 	send-confirm-signal send-cancel-signal describe
 
 SEND_MONEY_TASK_QUEUE := send-money
@@ -23,7 +23,10 @@ temporal: ## Start the Temporal dev server, saved to temporal.db (Web UI at http
 fake-bank: ## Start the fake bank at http://localhost:7081/accounts (no real money)
 	mvn -q compile exec:java@bank
 
-send-money-worker: ## Start the worker (needs the dev server running)
+server: ## Start the HTTP API at http://localhost:7080, and a worker it can crash (needs temporal and fake-bank)
+	mvn -q compile exec:exec@server
+
+send-money-worker: ## Start a worker on its own, without the server (needs temporal and fake-bank)
 	mvn -q compile exec:java@worker
 
 start-send-money-workflow: ## Start a transfer (needs the dev server and the worker)
