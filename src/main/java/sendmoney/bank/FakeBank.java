@@ -12,12 +12,11 @@ public class FakeBank {
     record StatusChange(String status) {}
 
     public static void main(String[] args) {
-        createApp().start(7081);
+        createApp(new Bank()).start(7081);
     }
 
-    // Sets up a new bank without starting it, so each test can have its own.
-    public static Javalin createApp() {
-        Bank bank = new Bank();
+    // Sets up the routes without starting the bank, so tests can run it on a free port.
+    public static Javalin createApp(Bank bank) {
         Javalin app = Javalin.create();
 
         app.get("/accounts", ctx -> ctx.json(bank.accounts()));

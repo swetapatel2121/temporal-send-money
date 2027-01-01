@@ -52,16 +52,14 @@ public class SendMoneyActivitiesImpl implements SendMoneyActivities {
                     .build();
             HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
 
-            if (response.statusCode() == 200) return;
-
-            // The bank says why in its answer, like { "error": "Sam's bank is down" }.
-            String reason = json.readTree(response.body()).path("error").asText();
             if (response.statusCode() >= 500) {
                 // The bank is down. Temporal will try again.
-                throw new IllegalStateException(reason);
+                throw new IllegalStateException(response.body());
             }
-            // The bank said no, like "Not enough money". Trying again can't help.
-            throw ApplicationFailure.newNonRetryableFailure(reason, "Refused");
+            if (response.statusCode() != 200) {
+                // The bank said no, like "Not enough money". Trying again can't help.
+                throw ApplicationFailure.newNonRetryableFailure(response.body(), "Refused");
+            }
         } catch (IOException | InterruptedException e) {
             throw Activity.wrap(e); // the bank couldn't be reached, so Temporal will try again
         }
