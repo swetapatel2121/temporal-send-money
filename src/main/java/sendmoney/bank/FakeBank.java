@@ -16,7 +16,7 @@ public class FakeBank {
     }
 
     // Sets up a new bank without starting it, so each test can have its own.
-    static Javalin createApp() {
+    public static Javalin createApp() {
         Bank bank = new Bank();
         Javalin app = Javalin.create();
 
