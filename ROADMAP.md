@@ -24,18 +24,18 @@ Temporal Send Money is a small demo that shows what [Temporal](https://temporal.
 
 ## Design
 
-There are three programs, so that crashing one doesn't take the others down:
+There are two programs, so that one can crash without taking the other down:
 
 | Program | What it does | Port |
 |---|---|---|
 | Worker | Runs the transfer. This is the one that gets crashed. | none |
-| Fake bank | Keeps the two balances and the notifications | 7081 |
-| HTTP server | Serves the page and its API, and starts and crashes the worker | 7080 |
+| Server | Serves the page and its API, runs the fake bank, and starts and crashes the worker | 7080, and 7081 for the bank |
 
-- **Nothing on the page needs the worker.** Balances come from the bank. Sending, confirming and reading the steps go to Temporal, which answers even while the worker is dead. That's why the page can still show the transfer after a crash.
-- **The steps come from Temporal's event history,** not from a query, because queries need a running worker. The page shows exactly what Temporal wrote down.
-- **Confirming is a signal,** not an update, for the same reason. An update waits for the worker to answer, while a signal is stored until a worker is back.
-- **There's one transfer at a time,** always with the workflow ID `send-money`. Temporal refuses to start a second one while the first is running, and the server can always find the current transfer without remembering anything.
+- **Nothing on the page needs the worker.** The balances come from the bank. Sending and confirming go to Temporal, which keeps them until a worker is back.
+- **The page works out where the money is from the two balances.** When they add up to less than they started with, the rest is in between. The page doesn't show the transfer's steps. It links to the Temporal Web UI for those.
+- **Crashing the worker is safe, but stopping the server starts over.** The fake bank only keeps its balances in memory, so a new server stops any transfer from last time.
+- **Confirming is a signal,** not an update, so it works while the worker is dead. An update waits for the worker to answer, while a signal is stored until a worker is back.
+- **There's one transfer at a time,** always with the workflow ID `send-money`. Temporal refuses to start a second one while the first is running, and the server doesn't have to remember which transfer your answer is for.
 - **Every bank call has its own ID,** made from the workflow's run ID and the step, like `<run id>-withdraw`. If the worker crashes during a call, Temporal makes the call again, because it can't know whether it worked. The bank sees the same ID and doesn't move the money twice.
 - **Some failures are worth retrying and some aren't.** "Sam's bank is down" is retried every 2 seconds at most, so the money arrives soon after the bank is back. "Account closed" and "not enough money" are final.
 - **Money is in whole dollars.** Whole numbers are always exact, while decimals like 0.10 aren't, and the demo only sends round amounts.
@@ -44,41 +44,34 @@ There are three programs, so that crashing one doesn't take the others down:
 ## API
 
 ```
-GET  /api/state                              → 200 State      everything the page shows
-POST /api/transfer           { amount }      → 201 State      send money to Sam
-POST /api/transfer/confirm                   → 202            "Yes, it's me"
-POST /api/transfer/cancel                    → 202            "No, cancel it"
-POST /api/worker/crash                       → 202            kill the worker
-POST /api/worker/start                       → 202            start it again
-PUT  /api/accounts/{name}/status { status }  → 200 State      "open", "down" or "closed"
-POST /api/reset                              → 200 State      stop any transfer, back to $500 each
+GET  /api/state                                       everything the page shows
+POST /api/transfer               { from, to, amount }  send money
+POST /api/transfer/confirm                            "Yes, it's me"
+POST /api/transfer/cancel                             "No, cancel it"
+POST /api/worker/crash                                kill the worker
+POST /api/worker/start                                start it again
+PUT  /api/accounts/{name}/status { status }           "open", "down" or "closed"
+POST /api/reset                                       stop any transfer, back to $500 each
+```
 
-State = {
+`GET /api/state` answers with:
+
+```
+{
   accounts: [
     { name: "Sweta", balance: 450, status: "open", notifications: [] },
     { name: "Sam", balance: 500, status: "open", notifications: [] }
   ],
-  worker: "crashed",
-  transfer: {
-    amount: 50,
-    status: "on-its-way",
-    confirmBy: 1798000000000,
-    attempt: 0,
-    lastError: null
-  }
+  workerRunning: false
 }
 ```
 
-- `accounts` comes straight from the bank. An account's `status` is `open`, `down` (its bank isn't answering) or `closed`.
-- `worker` is `running` or `crashed`.
-- `transfer` is `null` until the first transfer. While one is running, its `status` is `confirming`, `withdrawing`, `on-its-way`, `depositing`, `refunding` or `notifying`. It ends as `arrived`, `refunded`, `cancelled`, `expired` or `not-enough-money`.
-- `attempt` and `lastError` describe the bank call being retried, so the page can say "Sam's bank is down. Try 4…".
-- The page fetches `/api/state` every half second.
-- Errors come back as `{ error }`: `400` for an amount that isn't a whole number above zero, and `409` for starting a second transfer, or confirming one that isn't waiting.
+- The page asks for it every half second.
+- The others answer `200`. They answer `409` for a second transfer while one is going on, or for an answer after the transfer is over, and `400` for an amount that isn't above zero.
 
 ### The bank's API
 
-The worker calls this to move money, and the HTTP server to read the balances. The page never calls it directly.
+The worker calls this to move money. It's part of the server program, on its own port, but the worker only reaches it over HTTP, like a real bank.
 
 ```
 GET  /accounts                                       → 200 [Account]
@@ -102,8 +95,8 @@ Each step is its own PR.
 - [x] 2. The fake bank (backend): two accounts with $500 each, withdraw and deposit, and a status for each account: open, down or closed. Asking twice with the same ID moves the money once. It can be tried with `curl`.
 - [x] 3. The transfer (backend): the workflow takes the money, waits 5 seconds, gives it to Sam and notifies you both, using activities that call the bank. It retries while Sam's bank is down. Killing the worker by hand and starting it again finishes the transfer.
 - [x] 4. "Is this you?" and refunds (backend): the workflow waits for a confirm or cancel signal for up to 2 minutes, and puts the money back if Sam's account is closed. Tests cover each ending, with the 2 minutes skipped.
-- [ ] 5. HTTP API and the crash button (backend): the routes above. The server starts the worker as a separate program, so crashing it can really kill it. The whole demo can be run with `curl`.
-- [ ] 6. The page (frontend): two phones side by side with their balances, the transfer's steps lighting up, and buttons to crash the worker, start it again, and take Sam's bank down. While money is in between, it shows how much is missing.
+- [x] 5. HTTP API and the crash button (backend): the routes above. The server starts the worker as a separate program, so crashing it can really kill it. The whole demo can be run with `curl`.
+- [ ] 6. The page (frontend): two phones side by side with their balances, the money moving between them, and buttons to crash the worker, start it again, and take Sam's bank down. While money is in between, it shows how much is missing.
 
 Step 6 only needs the API above, so it can be built against a fake one while the backend steps are in progress.
 

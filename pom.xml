@@ -78,6 +78,19 @@
                             <mainClass>sendmoney.bank.FakeBank</mainClass>
                         </configuration>
                     </execution>
+                    <!-- Uses exec:exec, which starts a new Java program instead of running inside Maven. The server
+                         starts the worker with its own classpath, and inside Maven that would be Maven's. -->
+                    <execution>
+                        <id>server</id>
+                        <configuration>
+                            <executable>${java.home}/bin/java</executable>
+                            <arguments>
+                                <argument>-classpath</argument>
+                                <classpath/>
+                                <argument>sendmoney.server.SendMoneyServer</argument>
+                            </arguments>
+                        </configuration>
+                    </execution>
                 </executions>
             </plugin>
         </plugins>

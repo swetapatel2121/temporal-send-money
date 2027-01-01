@@ -32,7 +32,7 @@ class FakeBankTest {
 
     @BeforeEach
     void startBank() {
-        app = FakeBank.createApp().start(0);
+        app = FakeBank.createApp(new Bank()).start(0);
     }
 
     @AfterEach
