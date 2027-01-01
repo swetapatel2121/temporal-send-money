@@ -2,7 +2,6 @@ package sendmoney.workflow;
 
 import io.temporal.api.common.v1.WorkflowExecution;
 import io.temporal.client.WorkflowClient;
-import io.temporal.client.WorkflowFailedException;
 import io.temporal.client.WorkflowOptions;
 import io.temporal.client.WorkflowStub;
 import io.temporal.failure.ApplicationFailure;
@@ -25,9 +24,9 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
@@ -36,6 +35,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.withSettings;
 
 // Each test gets a fresh time-skipping test environment, so the waits take no real time.
@@ -43,7 +44,8 @@ import static org.mockito.Mockito.withSettings;
 @Timeout(value = 30, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
 public class SendMoneyWorkflowTest {
 
-    private static final SendMoneyWorkflowInput INPUT = new SendMoneyWorkflowInput("Sweta", "Sam", 50, 5000);
+    // 50 from Sweta to Sam. The money is on its way for 5 seconds, and there are 2 minutes to confirm.
+    private static final SendMoneyWorkflowInput INPUT = new SendMoneyWorkflowInput("Sweta", "Sam", 50, 5000, 120_000);
 
     // A mock instead of the real activities, so the tests need no bank and can check the calls.
     // Temporal needs it made without copying the interface's annotations.
@@ -65,9 +67,10 @@ public class SendMoneyWorkflowTest {
     @Test
     public void movesTheMoneyThenNotifiesBoth(SendMoneyWorkflow workflow) {
         WorkflowExecution transfer = WorkflowClient.start(workflow::run, INPUT);
+        workflow.confirm();
         SendMoneyWorkflowOutput output = WorkflowStub.fromTyped(workflow).getResult(SendMoneyWorkflowOutput.class);
 
-        assertEquals("Done", output.status());
+        assertEquals("arrived", output.status());
 
         String runId = transfer.getRunId();
         InOrder inOrder = inOrder(activities);
@@ -83,6 +86,7 @@ public class SendMoneyWorkflowTest {
     @Test
     public void theMoneyIsOnItsWayFor5Seconds(SendMoneyWorkflow workflow, TestWorkflowEnvironment testEnv) {
         WorkflowClient.start(workflow::run, INPUT);
+        workflow.confirm();
 
         testEnv.sleep(Duration.ofSeconds(4));
         verify(activities).withdraw(any());
@@ -105,9 +109,10 @@ public class SendMoneyWorkflowTest {
 
         long startedAt = testEnv.currentTimeMillis();
         WorkflowExecution transfer = WorkflowClient.start(workflow::run, INPUT);
+        workflow.confirm();
         SendMoneyWorkflowOutput output = WorkflowStub.fromTyped(workflow).getResult(SendMoneyWorkflowOutput.class);
 
-        assertEquals("Done", output.status());
+        assertEquals("arrived", output.status());
         // Every try has the same ID, so the bank can tell it's the same deposit.
         verify(activities, times(21)).deposit(new DepositActivityInput("Sam", transfer.getRunId() + "-deposit", 50));
         // The money was only taken once.
@@ -117,17 +122,98 @@ public class SendMoneyWorkflowTest {
         assertTrue(tookMs < 50_000, "took " + tookMs + " ms");
     }
 
+    // ---- "Is this you?" ----
+
     @Test
-    public void stopsIfTheMoneyCantBeTaken(SendMoneyWorkflow workflow) {
+    public void nothingMovesUntilItsConfirmed(SendMoneyWorkflow workflow, TestWorkflowEnvironment testEnv) {
+        WorkflowClient.start(workflow::run, INPUT);
+
+        testEnv.sleep(Duration.ofSeconds(119));
+        verifyNoInteractions(activities);
+
+        workflow.confirm();
+        SendMoneyWorkflowOutput output = WorkflowStub.fromTyped(workflow).getResult(SendMoneyWorkflowOutput.class);
+        assertEquals("arrived", output.status());
+    }
+
+    @Test
+    public void expiresIfNobodyAnswers(SendMoneyWorkflow workflow) {
+        SendMoneyWorkflowOutput output = workflow.run(INPUT);
+
+        assertEquals("expired", output.status());
+        verifyNoInteractions(activities);
+    }
+
+    @Test
+    public void cancellingMovesNothing(SendMoneyWorkflow workflow) {
+        WorkflowClient.start(workflow::run, INPUT);
+        workflow.cancel();
+        SendMoneyWorkflowOutput output = WorkflowStub.fromTyped(workflow).getResult(SendMoneyWorkflowOutput.class);
+
+        assertEquals("cancelled", output.status());
+        verifyNoInteractions(activities);
+    }
+
+    // Both answers are sent while no worker is running. Temporal keeps them until there is one.
+    // The "yes" came first, so it counts, and the "no" after it doesn't.
+    @Test
+    public void theFirstAnswerCountsEvenIfNoWorkerIsRunning() {
+        try (TestWorkflowEnvironment testEnv = TestWorkflowEnvironment.newInstance()) {
+            Worker worker = testEnv.newWorker("send-money");
+            worker.registerWorkflowImplementationTypes(SendMoneyWorkflowImpl.class);
+            worker.registerActivitiesImplementations(activities);
+
+            SendMoneyWorkflow workflow = testEnv.getWorkflowClient().newWorkflowStub(
+                    SendMoneyWorkflow.class, WorkflowOptions.newBuilder().setTaskQueue("send-money").build());
+            WorkflowClient.start(workflow::run, INPUT);
+            workflow.confirm();
+            workflow.cancel();
+
+            testEnv.start(); // the worker only starts now
+            SendMoneyWorkflowOutput output = WorkflowStub.fromTyped(workflow).getResult(SendMoneyWorkflowOutput.class);
+            assertEquals("arrived", output.status());
+        }
+    }
+
+    // ---- when the bank refuses ----
+
+    @Test
+    public void refundsIfSamsBankRefusesTheMoney(SendMoneyWorkflow workflow) {
+        doThrow(ApplicationFailure.newNonRetryableFailure("Sam's account is closed", "Refused"))
+                .when(activities).deposit(argThat(deposit -> deposit.name().equals("Sam")));
+
+        WorkflowExecution transfer = WorkflowClient.start(workflow::run, INPUT);
+        workflow.confirm();
+        SendMoneyWorkflowOutput output = WorkflowStub.fromTyped(workflow).getResult(SendMoneyWorkflowOutput.class);
+
+        assertEquals("refunded", output.status());
+
+        // Sweta gets the money back and is told about it. Sam isn't told anything.
+        String runId = transfer.getRunId();
+        InOrder inOrder = inOrder(activities);
+        inOrder.verify(activities).withdraw(new WithdrawActivityInput("Sweta", runId + "-withdraw", 50));
+        inOrder.verify(activities).deposit(new DepositActivityInput("Sam", runId + "-deposit", 50));
+        inOrder.verify(activities).deposit(new DepositActivityInput("Sweta", runId + "-deposit-refunded", 50));
+        inOrder.verify(activities).addNotification(new AddNotificationActivityInput(
+                "Sweta", runId + "-notification-refund", "Sam's bank refused the money, so you got your 50 back"));
+        inOrder.verifyNoMoreInteractions();
+    }
+
+    @Test
+    public void stopsIfTheresNotEnoughMoney(SendMoneyWorkflow workflow) {
         doThrow(ApplicationFailure.newNonRetryableFailure("Not enough money", "Refused"))
                 .when(activities).withdraw(any());
 
-        assertThrows(WorkflowFailedException.class, () -> workflow.run(INPUT));
+        WorkflowClient.start(workflow::run, INPUT);
+        workflow.confirm();
+        SendMoneyWorkflowOutput output = WorkflowStub.fromTyped(workflow).getResult(SendMoneyWorkflowOutput.class);
 
+        assertEquals("not-enough-money", output.status());
         verify(activities, times(1)).withdraw(any());
-        verify(activities, never()).deposit(any());
-        verify(activities, never()).addNotification(any());
+        verifyNoMoreInteractions(activities);
     }
+
+    // ---- IDs ----
 
     // Every transfer has the workflow ID "send-money". If the bank IDs were made from that instead of the run ID,
     // the bank would think the second transfer was the first one again, and not move the money.
@@ -140,10 +226,12 @@ public class SendMoneyWorkflowTest {
 
         SendMoneyWorkflow first = client.newWorkflowStub(SendMoneyWorkflow.class, options);
         WorkflowExecution firstTransfer = WorkflowClient.start(first::run, INPUT);
+        first.confirm();
         WorkflowStub.fromTyped(first).getResult(SendMoneyWorkflowOutput.class);
 
         SendMoneyWorkflow second = client.newWorkflowStub(SendMoneyWorkflow.class, options);
         WorkflowExecution secondTransfer = WorkflowClient.start(second::run, INPUT);
+        second.confirm();
         WorkflowStub.fromTyped(second).getResult(SendMoneyWorkflowOutput.class);
 
         verify(activities).withdraw(new WithdrawActivityInput("Sweta", firstTransfer.getRunId() + "-withdraw", 50));

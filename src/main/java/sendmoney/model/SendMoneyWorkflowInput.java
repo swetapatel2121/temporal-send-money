@@ -4,5 +4,6 @@ public record SendMoneyWorkflowInput (
     String from,
     String to,
     int amount,
-    long onItsWayMs
+    long onItsWayMs,
+    long confirmMs
 ) {}
