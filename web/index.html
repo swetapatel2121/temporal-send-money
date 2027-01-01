@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#e9edf4" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#0e1118" media="(prefers-color-scheme: dark)">
+    <title>Send Money</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='1' y='7' width='30' height='18' rx='5' fill='%23f2b632'/%3E%3Ccircle cx='16' cy='16' r='5' fill='%23533a05'/%3E%3C/svg%3E">
+    <link rel="stylesheet" href="style.css">
+    <script src="app.js" defer></script>
+</head>
+<body>
+<header>
+    <div>
+        <h1>Send Money</h1>
+        <p class="intro">Send Sam some pretend money, crash the app halfway, and start it again. The crash is real.</p>
+    </div>
+    <button type="button" id="reset" class="quiet">Start over</button>
+</header>
+
+<p id="error" class="error" role="alert" hidden></p>
+
+<main>
+    <!-- Sweta's phone: sends the money and answers "Is this you?" -->
+    <section class="person" aria-label="Sweta's phone">
+        <div class="phone sender">
+            <div class="screen">
+                <div class="account">
+                    <p class="name">Sweta</p>
+                    <p class="balance" id="sweta-balance">$500</p>
+                </div>
+                <form id="send-form" class="sheet">
+                    <label for="amount">Send to Sam</label>
+                    <div class="amount">
+                        <span aria-hidden="true">$</span>
+                        <input id="amount" inputmode="numeric" autocomplete="off" maxlength="6" value="50">
+                    </div>
+                    <button type="submit" class="main-button">Send</button>
+                    <p id="send-error" class="send-error" role="alert" hidden></p>
+                </form>
+                <div id="question" class="sheet question" hidden>
+                    <p class="question-title">Is this you?</p>
+                    <p id="question-text"></p>
+                    <button type="button" id="confirm" class="main-button">Yes, it's me</button>
+                    <button type="button" id="cancel" class="text-button">No, cancel it</button>
+                    <p id="countdown" class="countdown"></p>
+                </div>
+                <div id="waiting" class="sheet waiting" hidden>
+                    <p id="waiting-text"></p>
+                </div>
+                <ul id="sweta-notifications" class="notifications" aria-label="Sweta's notifications"></ul>
+            </div>
+        </div>
+    </section>
+
+    <!-- In between: where the money is, the app that moves it, and what Temporal wrote down. -->
+    <section class="between" aria-label="The transfer">
+        <div id="track" class="track" aria-hidden="true">
+            <span class="line"></span>
+            <span id="money" class="money">$50</span>
+        </div>
+        <div class="story" aria-live="polite">
+            <p id="headline" class="headline"></p>
+            <p id="detail" class="detail"></p>
+        </div>
+
+        <div id="app" class="card app">
+            <div>
+                <p class="card-title">The app</p>
+                <p id="app-status" class="app-status"></p>
+            </div>
+            <button type="button" id="crash" class="crash">Crash it</button>
+            <button type="button" id="start" class="start" hidden>Start it again</button>
+        </div>
+
+        <div class="card notes">
+            <p class="card-title">What Temporal wrote down</p>
+            <p class="notes-hint">It's kept outside the app, so a crash can't erase it.</p>
+            <ol id="steps" class="steps"></ol>
+            <a id="temporal-link" class="temporal-link" href="http://localhost:8233/namespaces/default/workflows/send-money" target="_blank" rel="noopener" hidden>See it in Temporal</a>
+        </div>
+    </section>
+
+    <!-- Sam's phone: gets the money. Sam's bank can be taken down or closed. -->
+    <section class="person" aria-label="Sam's phone">
+        <div class="phone receiver">
+            <div class="screen">
+                <div class="account">
+                    <p class="name">Sam</p>
+                    <p class="balance" id="sam-balance">$500</p>
+                </div>
+                <fieldset class="sheet bank">
+                    <legend>Sam's account</legend>
+                    <div class="choices" id="bank-status">
+                        <label><input type="radio" name="bank" value="open" checked><span>Open</span></label>
+                        <label><input type="radio" name="bank" value="down"><span>Down</span></label>
+                        <label><input type="radio" name="bank" value="closed"><span>Closed</span></label>
+                    </div>
+                    <p id="bank-hint" class="bank-hint"></p>
+                </fieldset>
+                <ul id="sam-notifications" class="notifications" aria-label="Sam's notifications"></ul>
+            </div>
+        </div>
+    </section>
+</main>
+</body>
+</html>

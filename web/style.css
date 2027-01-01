@@ -1,0 +1,651 @@
+/* Two phones with the money in between. Yellow is always the money, and red is always the crash. */
+:root {
+    color-scheme: light dark;
+    --bg: #e9edf4;
+    --card: #ffffff;
+    --text: #1a2030;
+    --muted: #5d6679;
+    --line: #cfd6e3;
+    --phone: #161a24;
+    --screen: #f7f9fc;
+    --sender: #2f4fd0;
+    --receiver: #0c7a62;
+    --on-color: #ffffff;
+    --money: #f2b632;
+    --on-money: #3d2b04;
+    --crash: #c8331f;
+    --good: #0c7a62;
+    --dead-card: #262b38;
+    --dead-text: #f0f2f7;
+    --dead-muted: #a9b1c4;
+    --shadow: 0 1px 2px rgb(26 32 48 / 0.06), 0 12px 32px rgb(26 32 48 / 0.08);
+    --rounded: ui-rounded, "SF Pro Rounded", system-ui, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root {
+        --bg: #0e1118;
+        --card: #191e2a;
+        --text: #e8ecf5;
+        --muted: #98a2b8;
+        --line: #333b4d;
+        --phone: #2b3244;
+        --screen: #12161f;
+        --sender: #4463e0;
+        --receiver: #14806a;
+        --crash: #d9452f;
+        --good: #3fbf9f;
+        --dead-card: #07090d;
+        --shadow: none;
+    }
+}
+
+* {
+    box-sizing: border-box;
+}
+
+[hidden] {
+    display: none !important;
+}
+
+body {
+    margin: 0;
+    min-height: 100vh;
+    background: var(--bg);
+    color: var(--text);
+    font: 16px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
+}
+
+h1, p, ul, ol, fieldset {
+    margin: 0;
+    padding: 0;
+}
+
+header, main, .error {
+    max-width: 74rem;
+    margin-inline: auto;
+}
+
+.error {
+    max-width: 71rem; /* as wide as what's inside the header and main */
+}
+
+header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1.5rem;
+    padding: 2rem 1.5rem 0;
+}
+
+h1 {
+    font: 700 1.5rem/1.2 var(--rounded);
+    letter-spacing: -0.01em;
+}
+
+.intro {
+    margin-top: 0.25rem;
+    color: var(--muted);
+}
+
+.error {
+    width: calc(100% - 3rem);
+    margin-top: 1rem;
+    padding: 0.7rem 1rem;
+    border-radius: 12px;
+    background: var(--crash);
+    color: #ffffff;
+}
+
+/* Nothing shows until the first answer is in, so the page doesn't start with a wrong balance. */
+main {
+    display: grid;
+    grid-template-columns: 17.5rem minmax(20rem, 1fr) 17.5rem;
+    gap: 2rem;
+    align-items: start;
+    padding: 1.75rem 1.5rem 3rem;
+    transition: opacity 0.2s;
+}
+
+body:not(.ready) main {
+    opacity: 0;
+}
+
+/* ---- buttons ---- */
+
+button {
+    border: 0;
+    border-radius: 12px;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+button:disabled {
+    cursor: default;
+}
+
+:focus-visible {
+    outline: 3px solid var(--money);
+    outline-offset: 2px;
+}
+
+.quiet {
+    flex: none;
+    padding: 0.6rem 1rem;
+    border: 1px solid var(--line);
+    background: transparent;
+    color: var(--text);
+}
+
+.quiet:hover {
+    background: var(--card);
+}
+
+.main-button {
+    width: 100%;
+    padding: 0.8rem;
+    background: var(--sender);
+    color: var(--on-color);
+}
+
+.main-button:hover, .crash:hover, .start:hover {
+    filter: brightness(1.1);
+}
+
+.text-button {
+    width: 100%;
+    padding: 0.6rem;
+    background: transparent;
+    color: var(--text);
+}
+
+.text-button:hover {
+    text-decoration: underline;
+}
+
+/* ---- the phones ---- */
+
+.phone {
+    padding: 0.6rem;
+    border-radius: 2.6rem;
+    background: var(--phone);
+    box-shadow: var(--shadow);
+}
+
+.screen {
+    display: flex;
+    flex-direction: column;
+    height: 33rem;
+    overflow: hidden;
+    border-radius: 2.1rem;
+    background: var(--screen);
+}
+
+.account {
+    padding: 2.2rem 1.25rem 3.2rem;
+    color: var(--on-color);
+}
+
+.sender .account {
+    background: var(--sender);
+}
+
+.receiver .account {
+    background: var(--receiver);
+}
+
+.name {
+    font-weight: 600;
+}
+
+.balance {
+    font: 700 3.1rem/1.1 var(--rounded);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+}
+
+.balance.changed {
+    animation: changed 0.9s ease-out;
+}
+
+@keyframes changed {
+    from { color: var(--money); transform: translateY(-4px); }
+}
+
+.sheet {
+    margin: -2rem 0.75rem 0;
+    padding: 1rem;
+    border: 0;
+    border-radius: 18px;
+    background: var(--card);
+    box-shadow: var(--shadow);
+}
+
+.sheet label[for], .sheet legend {
+    color: var(--muted);
+    font-size: 0.9rem;
+}
+
+.sheet legend {
+    float: left; /* keeps it inside the sheet instead of on its edge */
+    width: 100%;
+    padding: 0 0 0.45rem;
+}
+
+.amount {
+    display: flex;
+    align-items: baseline;
+    margin: 0.1rem 0 0.8rem;
+    border-bottom: 2px solid var(--line);
+    font: 700 2rem/1.3 var(--rounded);
+}
+
+.amount:focus-within {
+    border-color: var(--sender);
+}
+
+.amount input {
+    width: 100%;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+}
+
+.send-error {
+    margin-top: 0.6rem;
+    color: var(--crash);
+    font-size: 0.9rem;
+}
+
+.question {
+    animation: rise 0.3s ease-out;
+}
+
+.question-title {
+    font: 700 1.3rem/1.3 var(--rounded);
+}
+
+.question .main-button {
+    margin-top: 0.9rem;
+}
+
+.countdown {
+    min-height: 1.3rem;
+    color: var(--muted);
+    font-size: 0.85rem;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+}
+
+.waiting {
+    font-weight: 600;
+}
+
+@keyframes rise {
+    from { opacity: 0; transform: translateY(14px); }
+}
+
+.notifications {
+    display: grid;
+    gap: 0.5rem;
+    margin: auto 0.75rem 0.9rem;
+    list-style: none;
+}
+
+.notifications li {
+    padding: 0.65rem 0.8rem;
+    border-radius: 14px;
+    background: color-mix(in srgb, var(--text) 8%, transparent);
+    font-size: 0.88rem;
+    line-height: 1.35;
+}
+
+.notifications li:first-child {
+    animation: rise 0.35s ease-out;
+}
+
+/* Open, down or closed. */
+.choices {
+    clear: both;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 3px;
+    padding: 3px;
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--text) 9%, transparent);
+}
+
+.choices label {
+    position: relative;
+    cursor: pointer;
+}
+
+.choices input {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    margin: 0;
+    cursor: pointer;
+}
+
+.choices span {
+    display: block;
+    padding: 0.45rem 0;
+    border-radius: 9px;
+    font-size: 0.9rem;
+    font-weight: 600;
+    text-align: center;
+}
+
+.choices input:checked + span {
+    background: var(--receiver);
+    color: var(--on-color);
+}
+
+.choices input:not([value="open"]):checked + span {
+    background: var(--crash);
+}
+
+.choices input:focus-visible + span {
+    outline: 3px solid var(--money);
+    outline-offset: 1px;
+}
+
+.bank-hint {
+    min-height: 2.5rem;
+    margin-top: 0.6rem;
+    color: var(--muted);
+    font-size: 0.88rem;
+}
+
+/* ---- in between ---- */
+
+.between {
+    display: grid;
+    gap: 1rem;
+    min-width: 0;
+}
+
+/* The way from one phone to the other. It reaches into the gaps on both sides, to touch the phones. */
+.track {
+    position: relative;
+    height: 3.5rem;
+    margin: 1.5rem -2rem 0;
+}
+
+.line {
+    position: absolute;
+    inset: calc(50% - 2px) 0 auto;
+    height: 4px;
+    background: repeating-linear-gradient(90deg, var(--line) 0 12px, transparent 12px 20px);
+}
+
+.money {
+    position: absolute;
+    top: 50%;
+    left: 0;
+    padding: 0.45rem 1rem;
+    border-radius: 10px;
+    background: var(--money);
+    color: var(--on-money);
+    font: 700 1.35rem/1.2 var(--rounded);
+    box-shadow: 0 6px 18px rgb(60 42 0 / 0.25);
+    transform: translate(0.75rem, -50%);
+    transition: left 0.9s cubic-bezier(0.5, 0, 0.2, 1), transform 0.9s cubic-bezier(0.5, 0, 0.2, 1), opacity 0.3s;
+}
+
+.track[data-at="between"] .money {
+    left: 50%;
+    transform: translate(-50%, -50%) scale(1.25);
+}
+
+.track[data-at="receiver"] .money {
+    left: 100%;
+    transform: translate(calc(-100% - 0.75rem), -50%);
+}
+
+.track.empty .money {
+    opacity: 0;
+}
+
+body:not(.dead) .track[data-at="between"] .money {
+    animation: hover 1.6s ease-in-out infinite;
+}
+
+@keyframes hover {
+    50% { transform: translate(-50%, calc(-50% - 5px)) scale(1.25); }
+}
+
+/* After a crash the money stops dead, a little crooked. */
+.dead .track[data-at="between"] .money {
+    transform: translate(-50%, -50%) scale(1.25) rotate(-7deg);
+    transition-duration: 0.15s;
+}
+
+.story {
+    min-height: 6.6rem;
+    text-align: center;
+}
+
+.headline {
+    font: 700 1.75rem/1.2 var(--rounded);
+    letter-spacing: -0.01em;
+    text-wrap: balance;
+}
+
+.headline.alarm {
+    color: var(--crash);
+}
+
+.detail {
+    max-width: 30rem;
+    margin: 0.4rem auto 0;
+    color: var(--muted);
+    text-wrap: balance;
+}
+
+.card {
+    padding: 1.1rem 1.25rem;
+    border-radius: 18px;
+    background: var(--card);
+    box-shadow: var(--shadow);
+}
+
+.card-title {
+    font-weight: 700;
+}
+
+.app {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    transition: background-color 0.15s, color 0.15s;
+}
+
+.app-status {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    color: var(--muted);
+}
+
+.app-status::before {
+    width: 0.6rem;
+    height: 0.6rem;
+    border-radius: 50%;
+    background: var(--good);
+    content: "";
+}
+
+.dead .app {
+    background: var(--dead-card);
+    color: var(--dead-text);
+}
+
+.dead .app-status {
+    color: var(--dead-muted);
+}
+
+.dead .app-status::before {
+    background: var(--crash);
+}
+
+.crash, .start {
+    padding: 0.8rem 1.4rem;
+    color: #ffffff;
+}
+
+.crash {
+    background: var(--crash);
+}
+
+.start {
+    background: var(--money);
+    color: var(--on-money);
+}
+
+.notes-hint {
+    color: var(--muted);
+    font-size: 0.9rem;
+}
+
+.steps {
+    display: grid;
+    gap: 0.15rem;
+    margin-top: 0.75rem;
+    list-style: none;
+}
+
+.steps li {
+    position: relative;
+    padding: 0.3rem 0 0.3rem 2rem;
+    color: var(--muted);
+}
+
+/* The mark in front of each step: empty, done, going on, stuck or didn't work. */
+.steps li::before {
+    position: absolute;
+    top: 0.42rem;
+    left: 0;
+    display: grid;
+    place-items: center;
+    width: 1.25rem;
+    height: 1.25rem;
+    border: 2px solid var(--line);
+    border-radius: 50%;
+    font-size: 0.75rem;
+    font-weight: 800;
+    line-height: 1;
+    content: "";
+}
+
+.steps .done, .steps .now, .steps .stuck, .steps .problem {
+    color: var(--text);
+}
+
+.steps .done::before {
+    border-color: var(--good);
+    background: var(--good);
+    color: var(--card);
+    content: "✓";
+}
+
+.steps .now, .steps .stuck {
+    font-weight: 700;
+}
+
+.steps .now::before {
+    border-color: var(--money);
+    border-right-color: transparent;
+    animation: spin 0.9s linear infinite;
+}
+
+@keyframes spin {
+    to { transform: rotate(1turn); }
+}
+
+.steps .stuck::before {
+    border-color: var(--money);
+    background: var(--money);
+}
+
+.steps .problem::before {
+    border-color: var(--crash);
+    background: var(--crash);
+    color: #ffffff;
+    content: "✕";
+}
+
+.steps .problem span {
+    margin-left: 0.5rem;
+    color: var(--crash);
+    font-size: 0.9rem;
+}
+
+.temporal-link {
+    display: inline-block;
+    margin-top: 0.75rem;
+    color: inherit;
+    font-size: 0.9rem;
+}
+
+/* ---- smaller screens ---- */
+
+@media (max-width: 62rem) {
+    main {
+        grid-template-columns: 1fr 1fr;
+        gap: 1.5rem;
+        max-width: 42rem;
+    }
+
+    .between {
+        grid-column: 1 / -1;
+        order: 1; /* under the two phones */
+    }
+
+    .track {
+        margin: 0;
+    }
+
+    .screen {
+        height: 26rem;
+    }
+}
+
+@media (max-width: 36rem) {
+    header {
+        padding: 1.25rem 1rem 0;
+    }
+
+    main {
+        grid-template-columns: 1fr;
+        padding: 1.25rem 1rem 2rem;
+    }
+
+    .between {
+        order: 0; /* Sweta's phone, the transfer, Sam's phone */
+    }
+
+    .screen {
+        height: auto;
+        min-height: 21rem;
+    }
+
+    .notifications {
+        padding-top: 1.5rem;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *, *::before {
+        animation: none !important;
+        transition: none !important;
+    }
+}

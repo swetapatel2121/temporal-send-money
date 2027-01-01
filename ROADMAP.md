@@ -6,12 +6,12 @@ Temporal Send Money is a small demo that shows what [Temporal](https://temporal.
 
 ## Requirements
 
-- [ ] You can send Sam some of your pretend money.
-- [ ] The app asks "Is this you?". If you don't confirm within 2 minutes, the transfer is cancelled.
-- [ ] The money leaves your account, then arrives in Sam's, and you both get a notification.
-- [ ] If Sam's bank is down, the app keeps trying until it's back.
-- [ ] If Sam's account is closed, the money comes back to you.
-- [ ] You can crash the app at any point and start it again, and the transfer finishes. No money is lost, and nobody is charged twice.
+- [x] You can send Sam some of your pretend money.
+- [x] The app asks "Is this you?". If you don't confirm within 2 minutes, the transfer is cancelled.
+- [x] The money leaves your account, then arrives in Sam's, and you both get a notification.
+- [x] If Sam's bank is down, the app keeps trying until it's back.
+- [x] If Sam's account is closed, the money comes back to you.
+- [x] You can crash the app at any point and start it again, and the transfer finishes. No money is lost, and nobody is charged twice.
 
 ## How a transfer works
 
@@ -107,7 +107,7 @@ Each step is its own PR.
 - [x] 3. The transfer (backend): the workflow takes the money, waits 5 seconds, gives it to Sam and notifies you both, using activities that call the bank. It retries while Sam's bank is down. Killing the worker by hand and starting it again finishes the transfer.
 - [x] 4. "Is this you?" and refunds (backend): the workflow waits for a confirm or cancel signal for up to 2 minutes, and puts the money back if Sam's account is closed. Tests cover each ending, with the 2 minutes skipped.
 - [x] 5. HTTP API and the crash button (backend): the routes above. The server starts the worker as a separate program, so crashing it can really kill it. The whole demo can be run with `curl`.
-- [ ] 6. The page (frontend): two phones side by side with their balances, the transfer's steps lighting up, and buttons to crash the worker, start it again, and take Sam's bank down. While money is in between, it shows how much is missing.
+- [x] 6. The page (frontend): two phones side by side with their balances, the transfer's steps lighting up, and buttons to crash the worker, start it again, and take Sam's bank down. While money is in between, it shows how much is missing.
 
 Step 6 only needs the API above, so it can be built against a fake one while the backend steps are in progress.
 

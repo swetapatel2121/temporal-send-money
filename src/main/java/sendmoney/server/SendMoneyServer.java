@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import io.grpc.StatusRuntimeException;
 import io.javalin.Javalin;
+import io.javalin.http.staticfiles.Location;
 import io.temporal.client.WorkflowClient;
 import io.temporal.client.WorkflowServiceException;
 import io.temporal.serviceclient.RpcRetryOptions;
@@ -14,7 +15,7 @@ import java.lang.ProcessBuilder.Redirect;
 import java.time.Duration;
 import java.util.Map;
 
-// Serves the HTTP API that the page will use. It also runs the worker, as a separate program that it can crash.
+// Serves the page and its HTTP API. It also runs the worker, as a separate program that it can crash.
 public class SendMoneyServer {
     // Everything the page shows.
     record State(JsonNode accounts, String worker, Transfer transfer) {}
@@ -38,7 +39,8 @@ public class SendMoneyServer {
 
     // Sets up the routes without starting the server, so tests can run it on a free port.
     static Javalin createApp(Transfers transfers, BankClient bank, WorkerProcess worker) {
-        Javalin app = Javalin.create();
+        // Also serves the web page from the web/ folder. It's read from disk, so changes show up on reload.
+        Javalin app = Javalin.create(config -> config.staticFiles.add("web", Location.EXTERNAL));
 
         app.get("/api/state", ctx -> ctx.json(state(transfers, bank, worker)));
 
