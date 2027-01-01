@@ -10,18 +10,18 @@ import java.util.Set;
 
 // The fake bank's accounts and rules. It's all in memory, so restarting the bank starts over.
 // The methods are synchronized because the web server handles several requests at the same time.
-class Bank {
+public class Bank {
     private static final int STARTING_BALANCE = 500;
     private static final Set<String> STATUSES = Set.of("open", "down", "closed");
 
     private final Map<String, Account> accounts = new LinkedHashMap<>();
     private final Set<String> finishedIds = new HashSet<>();
 
-    Bank() {
+    public Bank() {
         reset();
     }
 
-    synchronized List<Account> reset() {
+    public synchronized List<Account> reset() {
         for (String name : List.of("Sweta", "Sam")) {
             accounts.put(name, new Account(name, STARTING_BALANCE));
         }
@@ -29,11 +29,11 @@ class Bank {
         return accounts();
     }
 
-    synchronized List<Account> accounts() {
+    public synchronized List<Account> accounts() {
         return accounts.values().stream().map(Account::copy).toList();
     }
 
-    synchronized Account setStatus(String name, String status) {
+    public synchronized Account setStatus(String name, String status) {
         if (status == null || !STATUSES.contains(status)) {
             throw new BankException(400, "The status can be open, down or closed");
         }

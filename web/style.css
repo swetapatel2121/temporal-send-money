@@ -206,14 +206,6 @@ button:disabled {
     letter-spacing: -0.02em;
 }
 
-.balance.changed {
-    animation: changed 0.9s ease-out;
-}
-
-@keyframes changed {
-    from { color: var(--money); transform: translateY(-4px); }
-}
-
 .sheet {
     margin: -2rem 0.75rem 0;
     padding: 1rem;
@@ -275,11 +267,9 @@ button:disabled {
     margin-top: 0.9rem;
 }
 
-.countdown {
-    min-height: 1.3rem;
+.question-hint {
     color: var(--muted);
     font-size: 0.85rem;
-    font-variant-numeric: tabular-nums;
     text-align: center;
 }
 
@@ -405,12 +395,12 @@ button:disabled {
     transform: translate(-50%, -50%) scale(1.25);
 }
 
-.track[data-at="receiver"] .money {
+.track[data-at="arrived"] .money {
     left: 100%;
     transform: translate(calc(-100% - 0.75rem), -50%);
 }
 
-.track.empty .money {
+.track[data-at="nothing"] .money {
     opacity: 0;
 }
 
@@ -439,7 +429,7 @@ body:not(.dead) .track[data-at="between"] .money {
     text-wrap: balance;
 }
 
-.headline.alarm {
+.dead .track[data-at="between"] ~ .story .headline {
     color: var(--crash);
 }
 
@@ -511,89 +501,17 @@ body:not(.dead) .track[data-at="between"] .money {
     color: var(--on-money);
 }
 
-.notes-hint {
+.notes {
+    max-width: 26rem;
+    margin: 0.25rem auto 0;
     color: var(--muted);
     font-size: 0.9rem;
+    text-align: center;
 }
 
-.steps {
-    display: grid;
-    gap: 0.15rem;
-    margin-top: 0.75rem;
-    list-style: none;
-}
-
-.steps li {
-    position: relative;
-    padding: 0.3rem 0 0.3rem 2rem;
-    color: var(--muted);
-}
-
-/* The mark in front of each step: empty, done, going on, stuck or didn't work. */
-.steps li::before {
-    position: absolute;
-    top: 0.42rem;
-    left: 0;
-    display: grid;
-    place-items: center;
-    width: 1.25rem;
-    height: 1.25rem;
-    border: 2px solid var(--line);
-    border-radius: 50%;
-    font-size: 0.75rem;
-    font-weight: 800;
-    line-height: 1;
-    content: "";
-}
-
-.steps .done, .steps .now, .steps .stuck, .steps .problem {
+.notes a {
     color: var(--text);
-}
-
-.steps .done::before {
-    border-color: var(--good);
-    background: var(--good);
-    color: var(--card);
-    content: "✓";
-}
-
-.steps .now, .steps .stuck {
-    font-weight: 700;
-}
-
-.steps .now::before {
-    border-color: var(--money);
-    border-right-color: transparent;
-    animation: spin 0.9s linear infinite;
-}
-
-@keyframes spin {
-    to { transform: rotate(1turn); }
-}
-
-.steps .stuck::before {
-    border-color: var(--money);
-    background: var(--money);
-}
-
-.steps .problem::before {
-    border-color: var(--crash);
-    background: var(--crash);
-    color: #ffffff;
-    content: "✕";
-}
-
-.steps .problem span {
-    margin-left: 0.5rem;
-    color: var(--crash);
-    font-size: 0.9rem;
-}
-
-.temporal-link {
-    display: inline-block;
-    margin-top: 0.75rem;
-    color: inherit;
-    font-size: 0.9rem;
+    white-space: nowrap;
 }
 
 /* ---- smaller screens ---- */

@@ -1,112 +1,99 @@
 package sendmoney.server;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import io.grpc.StatusRuntimeException;
 import io.javalin.Javalin;
+import io.javalin.http.BadRequestResponse;
 import io.javalin.http.staticfiles.Location;
 import io.temporal.client.WorkflowClient;
-import io.temporal.client.WorkflowServiceException;
-import io.temporal.serviceclient.RpcRetryOptions;
+import io.temporal.client.WorkflowExecutionAlreadyStarted;
+import io.temporal.client.WorkflowNotFoundException;
+import io.temporal.client.WorkflowOptions;
 import io.temporal.serviceclient.WorkflowServiceStubs;
 import io.temporal.serviceclient.WorkflowServiceStubsOptions;
+import sendmoney.bank.Bank;
+import sendmoney.bank.FakeBank;
+import sendmoney.model.Account;
+import sendmoney.model.SendMoneyWorkflowInput;
+import sendmoney.workflow.SendMoneyWorkflow;
 
-import java.lang.ProcessBuilder.Redirect;
 import java.time.Duration;
-import java.util.Map;
+import java.util.List;
 
-// Serves the page and its HTTP API. It also runs the worker, as a separate program that it can crash.
+// Serves the page and its HTTP API, and runs the fake bank. It also starts the worker, as a separate program that
+// it can crash. Nothing here needs the worker, so the page keeps working while it's dead.
 public class SendMoneyServer {
+    // There's one transfer at a time, always with this ID. Temporal refuses a second one while it's running.
+    private static final String WORKFLOW_ID = "send-money";
+
+    record TransferRequest(String from, String to, int amount) {}
+    record StatusChange(String status) {}
+
     // Everything the page shows.
-    record State(JsonNode accounts, String worker, Transfer transfer) {}
+    record State(List<Account> accounts, boolean workerRunning) {}
 
     public static void main(String[] args) throws Exception {
-        String temporalAddress = System.getenv().getOrDefault("TEMPORAL_ADDRESS", "127.0.0.1:7233");
-        String bankUrl = System.getenv().getOrDefault("BANK_URL", "http://localhost:7081");
+        // Stops with an error if Temporal isn't running.
+        WorkflowServiceStubs temporal = WorkflowServiceStubs.newConnectedServiceStubs(
+                WorkflowServiceStubsOptions.getDefaultInstance(), Duration.ofSeconds(5));
+        WorkflowClient client = WorkflowClient.newInstance(temporal);
+        Bank bank = new Bank();
+        WorkerProcess worker = new WorkerProcess();
 
-        WorkflowServiceStubs temporal = WorkflowServiceStubs.newServiceStubs(WorkflowServiceStubsOptions.newBuilder()
-                .setTarget(temporalAddress)
-                // If Temporal isn't running, say so after 2 seconds instead of a minute.
-                .setRpcRetryOptions(RpcRetryOptions.newBuilder().setExpiration(Duration.ofSeconds(2)).build())
-                .build());
-        Transfers transfers = new Transfers(WorkflowClient.newInstance(temporal),
-                Duration.ofSeconds(5).toMillis(), Duration.ofMinutes(2).toMillis());
-        WorkerProcess worker = new WorkerProcess(temporalAddress, bankUrl, Redirect.INHERIT);
-
-        createApp(transfers, new BankClient(bankUrl), worker).start("localhost", 7080);
+        FakeBank.createApp(bank).start(7081);
+        createApp(client, bank, worker).start("localhost", 7080);
+        stopTransfer(client); // one from last time would move money in the new accounts
         worker.start();
+        Runtime.getRuntime().addShutdownHook(new Thread(worker::crash)); // don't leave it behind
     }
 
     // Sets up the routes without starting the server, so tests can run it on a free port.
-    static Javalin createApp(Transfers transfers, BankClient bank, WorkerProcess worker) {
+    static Javalin createApp(WorkflowClient client, Bank bank, WorkerProcess worker) {
         // Also serves the web page from the web/ folder. It's read from disk, so changes show up on reload.
         Javalin app = Javalin.create(config -> config.staticFiles.add("web", Location.EXTERNAL));
 
-        app.get("/api/state", ctx -> ctx.json(state(transfers, bank, worker)));
+        app.get("/api/state", ctx -> ctx.json(new State(bank.accounts(), worker.isRunning())));
 
         app.post("/api/transfer", ctx -> {
-            JsonNode body = ctx.bodyAsClass(JsonNode.class);
-            String from = body.path("from").asText();
-            String to = body.path("to").asText();
-            JsonNode amount = body.path("amount");
-            // Checked here because putting the body straight into a record would turn 50.5 into 50.
-            if (!amount.isInt() || amount.asInt() <= 0) {
-                throw new ApiException(400, "The amount has to be a whole number above zero");
-            }
-            for (String name : new String[] {from, to}) {
-                if (!bank.hasAccount(name)) throw new ApiException(400, "There's no account called \"" + name + "\"");
-            }
-            if (from.equals(to)) throw new ApiException(400, "The money has to go to someone else");
+            TransferRequest request = ctx.bodyAsClass(TransferRequest.class);
+            if (request.amount() <= 0) throw new BadRequestResponse("The amount has to be above zero");
 
-            transfers.start(from, to, amount.asInt());
-            ctx.status(201).json(state(transfers, bank, worker));
+            SendMoneyWorkflow transfer = client.newWorkflowStub(SendMoneyWorkflow.class,
+                    WorkflowOptions.newBuilder().setWorkflowId(WORKFLOW_ID).setTaskQueue("send-money").build());
+            // The money is on its way for 5 seconds, and there are 2 minutes to confirm.
+            WorkflowClient.start(transfer::run, new SendMoneyWorkflowInput(
+                    request.from(), request.to(), request.amount(), 5_000, 120_000));
         });
 
-        app.post("/api/transfer/confirm", ctx -> {
-            transfers.confirm();
-            ctx.status(202);
-        });
+        app.post("/api/transfer/confirm", ctx ->
+                client.newWorkflowStub(SendMoneyWorkflow.class, WORKFLOW_ID).confirm());
 
-        app.post("/api/transfer/cancel", ctx -> {
-            transfers.cancel();
-            ctx.status(202);
-        });
+        app.post("/api/transfer/cancel", ctx ->
+                client.newWorkflowStub(SendMoneyWorkflow.class, WORKFLOW_ID).cancel());
 
-        app.post("/api/worker/crash", ctx -> {
-            worker.crash();
-            ctx.status(202);
-        });
+        app.post("/api/worker/crash", ctx -> worker.crash());
 
-        app.post("/api/worker/start", ctx -> {
-            worker.start();
-            ctx.status(202);
-        });
+        app.post("/api/worker/start", ctx -> worker.start());
 
-        app.put("/api/accounts/{name}/status", ctx -> {
-            bank.setStatus(ctx.pathParam("name"), ctx.bodyAsClass(JsonNode.class).path("status").asText());
-            ctx.json(state(transfers, bank, worker));
-        });
+        app.put("/api/accounts/{name}/status", ctx ->
+                bank.setStatus(ctx.pathParam("name"), ctx.bodyAsClass(StatusChange.class).status()));
 
         app.post("/api/reset", ctx -> {
-            transfers.reset(); // first, so the old transfer can't move money in the fresh accounts
+            stopTransfer(client); // first, so it can't move money in the new accounts
             bank.reset();
-            ctx.json(state(transfers, bank, worker));
         });
 
-        app.exception(ApiException.class, (e, ctx) ->
-                ctx.status(e.status).json(Map.of("error", e.getMessage())));
-        app.exception(JsonProcessingException.class, (e, ctx) ->
-                ctx.status(400).json(Map.of("error", "The request body isn't valid JSON")));
-        // Temporal's client throws either of these when it can't reach the Temporal server.
-        app.exception(StatusRuntimeException.class, (e, ctx) ->
-                ctx.status(503).json(Map.of("error", "Temporal isn't answering. Start it with: make temporal")));
-        app.exception(WorkflowServiceException.class, (e, ctx) ->
-                ctx.status(503).json(Map.of("error", "Temporal isn't answering. Start it with: make temporal")));
+        app.exception(WorkflowExecutionAlreadyStarted.class, (e, ctx) ->
+                ctx.status(409).result("There's already a transfer going on. Start over to stop it."));
+        app.exception(WorkflowNotFoundException.class, (e, ctx) ->
+                ctx.status(409).result("That transfer is already over. Without an answer, it's cancelled after 2 minutes."));
 
         return app;
     }
 
-    private static State state(Transfers transfers, BankClient bank, WorkerProcess worker) {
-        return new State(bank.accounts(), worker.isRunning() ? "running" : "crashed", transfers.current());
+    private static void stopTransfer(WorkflowClient client) {
+        try {
+            client.newUntypedWorkflowStub(WORKFLOW_ID).terminate("Start over");
+        } catch (WorkflowNotFoundException e) {
+            // There's nothing to stop.
+        }
     }
 }

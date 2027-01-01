@@ -8,6 +8,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import sendmoney.bank.Bank;
 import sendmoney.bank.FakeBank;
 import sendmoney.model.ActivitiesInput.AddNotificationActivityInput;
 import sendmoney.model.ActivitiesInput.DepositActivityInput;
@@ -35,7 +36,7 @@ class SendMoneyActivitiesTest {
 
     @BeforeEach
     void startBank() {
-        bank = FakeBank.createApp().start(0);
+        bank = FakeBank.createApp(new Bank()).start(0);
         activities = new SendMoneyActivitiesImpl("http://localhost:" + bank.port());
     }
 

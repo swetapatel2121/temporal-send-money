@@ -44,17 +44,15 @@
                     <p id="question-text"></p>
                     <button type="button" id="confirm" class="main-button">Yes, it's me</button>
                     <button type="button" id="cancel" class="text-button">No, cancel it</button>
-                    <p id="countdown" class="countdown"></p>
+                    <p class="question-hint">You have 2 minutes to answer.</p>
                 </div>
-                <div id="waiting" class="sheet waiting" hidden>
-                    <p id="waiting-text"></p>
-                </div>
+                <p id="waiting" class="sheet waiting" hidden></p>
                 <ul id="sweta-notifications" class="notifications" aria-label="Sweta's notifications"></ul>
             </div>
         </div>
     </section>
 
-    <!-- In between: where the money is, the app that moves it, and what Temporal wrote down. -->
+    <!-- In between: where the money is, and the app that moves it. -->
     <section class="between" aria-label="The transfer">
         <div id="track" class="track" aria-hidden="true">
             <span class="line"></span>
@@ -65,7 +63,7 @@
             <p id="detail" class="detail"></p>
         </div>
 
-        <div id="app" class="card app">
+        <div class="card app">
             <div>
                 <p class="card-title">The app</p>
                 <p id="app-status" class="app-status"></p>
@@ -74,12 +72,10 @@
             <button type="button" id="start" class="start" hidden>Start it again</button>
         </div>
 
-        <div class="card notes">
-            <p class="card-title">What Temporal wrote down</p>
-            <p class="notes-hint">It's kept outside the app, so a crash can't erase it.</p>
-            <ol id="steps" class="steps"></ol>
-            <a id="temporal-link" class="temporal-link" href="http://localhost:8233/namespaces/default/workflows/send-money" target="_blank" rel="noopener" hidden>See it in Temporal</a>
-        </div>
+        <p id="notes" class="notes" hidden>
+            Temporal writes down every step outside the app, so a crash can't erase it.
+            <a href="http://localhost:8233/namespaces/default/workflows/send-money" target="_blank" rel="noopener">See the steps in Temporal</a>
+        </p>
     </section>
 
     <!-- Sam's phone: gets the money. Sam's bank can be taken down or closed. -->

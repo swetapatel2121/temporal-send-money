@@ -20,13 +20,13 @@ clean: ## Delete build output
 temporal: ## Start the Temporal dev server, saved to temporal.db (Web UI at http://localhost:8233)
 	temporal server start-dev --db-filename temporal.db
 
-fake-bank: ## Start the fake bank at http://localhost:7081/accounts (no real money)
+fake-bank: ## Start only the fake bank at http://localhost:7081/accounts (make server has its own)
 	mvn -q compile exec:java@bank
 
-server: ## Start the page at http://localhost:7080, and a worker it can crash (needs temporal and fake-bank)
+server: ## Start the page at http://localhost:7080, with the fake bank and a worker it can crash (needs temporal)
 	mvn -q compile exec:exec@server
 
-send-money-worker: ## Start a worker on its own, without the server (needs temporal and fake-bank)
+send-money-worker: ## Start only a worker, without the server (needs temporal and fake-bank)
 	mvn -q compile exec:java@worker
 
 start-send-money-workflow: ## Start a transfer (needs the dev server and the worker)
