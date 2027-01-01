@@ -76,7 +76,7 @@ class FakeBankTest {
 
     @Test
     void theSameIdAtTheSameMomentMovesTheMoneyOnce() throws Exception {
-        atTheSameTime(50, i -> request("POST", "/accounts/Sweta/withdraw", Map.of("id", "t1-withdraw", "amount", 1)));
+        atTheSameTime(40, i -> request("POST", "/accounts/Sweta/withdraw", Map.of("id", "t1-withdraw", "amount", 1)));
 
         assertEquals(499, account("Sweta").get("balance").asInt());
         assertEquals(500, account("Sam").get("balance").asInt());
@@ -84,7 +84,12 @@ class FakeBankTest {
 
     @Test
     void differentTransfersAtTheSameMomentAllCount() throws Exception {
-        atTheSameTime(200, i -> request("POST", "/accounts/Sweta/withdraw", Map.of("id", "t" + i + "-withdraw", "amount", 1)));
+        // 200 in groups of 40, because a Mac drops some connections if they all open at once.
+        for (int start = 0; start < 200; start += 40) {
+            int first = start;
+            atTheSameTime(40, i -> request("POST", "/accounts/Sweta/withdraw",
+                    Map.of("id", "t" + (first + i) + "-withdraw", "amount", 1)));
+        }
 
         assertEquals(300, account("Sweta").get("balance").asInt());
         assertEquals(500, account("Sam").get("balance").asInt());

@@ -100,11 +100,10 @@ Each step is its own PR.
 
 - [x] 1. Project setup (backend): Maven with the Temporal SDK, a worker, and an empty `SendMoneyWorkflow` that can be started from the Temporal CLI. One passing test, a Makefile, and tests running on GitHub.
 - [x] 2. The fake bank (backend): two accounts with $500 each, withdraw and deposit, and a status for each account: open, down or closed. Asking twice with the same ID moves the money once. It can be tried with `curl`.
-- [ ] 3. The transfer (backend): the workflow takes the money, waits 5 seconds, gives it to Sam and notifies you both, using activities that call the bank. It retries while Sam's bank is down. Killing the worker by hand and starting it again finishes the transfer.
+- [x] 3. The transfer (backend): the workflow takes the money, waits 5 seconds, gives it to Sam and notifies you both, using activities that call the bank. It retries while Sam's bank is down. Killing the worker by hand and starting it again finishes the transfer.
 - [ ] 4. "Is this you?" and refunds (backend): the workflow waits for a confirm or cancel signal for up to 2 minutes, and puts the money back if Sam's account is closed. Tests cover each ending, with the 2 minutes skipped.
 - [ ] 5. HTTP API and the crash button (backend): the routes above. The server starts the worker as a separate program, so crashing it can really kill it. The whole demo can be run with `curl`.
 - [ ] 6. The page (frontend): two phones side by side with their balances, the transfer's steps lighting up, and buttons to crash the worker, start it again, and take Sam's bank down. While money is in between, it shows how much is missing.
-- [ ] 7. Without Temporal (backend and frontend): a switch that does the same transfer with ordinary code: take the money, wait, give it to Sam. Crash it, start it again, and the $50 stays missing. The README gets a short recording of both.
 
 Step 6 only needs the API above, so it can be built against a fake one while the backend steps are in progress.
 
